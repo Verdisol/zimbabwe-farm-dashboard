@@ -1,35 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { getSavedLocation } from './locationData'
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
-
-export default function DroughtForecast() {
-  const [data, setData] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    const loc = getSavedLocation()
-    const district = loc ? loc.name : 'Harare'
-
-    fetch(`${API_URL}/api/drought/${encodeURIComponent(district)}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`)
-        return res.json()
-      })
-      .then((data) => {
-        setData(data)
-        setLoading(false)
-      })
-      .catch((err) => {
-        console.error("API Error:", err)
-        setError(`Could not load AI forecast: ${err.message}`)
-        setLoading(false)
-      })
-  }, [])
-
+export default function DroughtForecast({ data, loading, error }: { data: any, loading: boolean, error: string }) {
   if (loading) {
     return (
       <div style={{ background: 'rgba(255,255,255,0.2)', padding: '20px', borderRadius: '16px', marginBottom: '16px' }}>
@@ -48,8 +19,8 @@ export default function DroughtForecast() {
 
   if (!data) return null
 
-  const isElNino = data.enso.phase === 'el_nino'
-  const isLaNina = data.enso.phase === 'la_nina'
+  const isElNino = data.enso?.phase === 'el_nino'
+  const isLaNina = data.enso?.phase === 'la_nina'
   
   const ensoColor = isElNino ? '#dc2626' : isLaNina ? '#0ea5e9' : '#22c55e'
   const ensoLabel = isElNino ? 'El Niño (Hot & Dry)' : isLaNina ? 'La Niña (Wet)' : 'Neutral Conditions'
@@ -61,14 +32,14 @@ export default function DroughtForecast() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', background: `${ensoColor}20`, padding: '12px 16px', borderRadius: '12px', border: `1px solid ${ensoColor}` }}>
         <div>
           <h3 style={{ margin: 0, fontSize: '16px', color: ensoColor }}>ENSO Status: {ensoLabel}</h3>
-          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#334155' }}>ONI Index: {data.enso.oni}</p>
+          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#334155' }}>ONI Index: {data.enso?.oni}</p>
         </div>
       </div>
 
       {/* 3-Month Forecast */}
       <h4 style={{ margin: '0 0 10px 0', fontSize: '14px', color: '#0f3d20' }}>AI 3-Month Drought Forecast</h4>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '16px' }}>
-        {data.forecast.map((f: any, i: number) => (
+        {data.forecast?.map((f: any, i: number) => (
           <div key={i} style={{ background: 'rgba(255,255,255,0.5)', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
             <div style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>Month {f.lead_months}</div>
             <div style={{ fontSize: '20px', fontWeight: 800, color: f.p_drought > 0.5 ? '#dc2626' : '#16803c', margin: '4px 0' }}>
@@ -82,7 +53,7 @@ export default function DroughtForecast() {
       {/* Drought Window & Advice */}
       <div style={{ background: 'rgba(0,255,136,0.1)', padding: '12px', borderRadius: '10px' }}>
         <h4 style={{ margin: '0 0 6px 0', fontSize: '13px', color: '#0f3d20' }}>Advisory</h4>
-        {data.advice.map((a: any, i: number) => (
+        {data.advice?.map((a: any, i: number) => (
           <p key={i} style={{ margin: '4px 0', fontSize: '13px', color: '#1f2937' }}>• {a.text_en}</p>
         ))}
       </div>
