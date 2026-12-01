@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import Sidebar, { TabKey } from './Sidebar'
 import TopBar from './TopBar'
@@ -15,6 +15,7 @@ import StatCards from './StatCards'
 import CropAdvisor from './CropAdvisor'
 import DroughtAlert from './DroughtAlert'
 import DiseaseScanner from './DiseaseScanner'
+import DroughtForecast from './DroughtForecast'
 import { learnItems, learnCategories, LearnCategory } from './learnData'
 import { Language, getSavedLanguage, t } from './translations'
 import { Toaster } from 'sonner'
@@ -37,6 +38,7 @@ const cardStyle: React.CSSProperties = {
 export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview')
   const [language, setLanguage] = useState<Language>('en')
+  const videoRef = useRef<HTMLVideoElement>(null)
 
   useEffect(() => {
     setLanguage(getSavedLanguage())
@@ -44,6 +46,12 @@ export default function DashboardPage() {
     window.addEventListener('languageChanged', onLanguageChange)
     window.addEventListener('storage', onLanguageChange)
 
+    // Force Video Play
+    if (videoRef.current) {
+      videoRef.current.play().catch((err) => {
+        console.log("Video auto-play blocked.", err)
+      })
+    }
 
     return () => {
       window.removeEventListener('languageChanged', onLanguageChange)
@@ -59,23 +67,28 @@ export default function DashboardPage() {
         overflow: 'hidden',
         position: 'relative',
         backgroundColor: '#111827',
-        isolation: 'isolate',
       }}
     >
-      {/* 1. STATIC IMAGE BACKGROUND: public/background.webp */}
-      <div
-        aria-hidden="true"
+      {/* 1. THE VIDEO BACKGROUND (zIndex: 0) */}
+      <video
+        ref={videoRef}
+        autoPlay
+        loop
+        muted
+        playsInline
+        poster="https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=2000&auto=format&fit=crop"
         style={{
           position: 'absolute',
-          inset: 0,
-          backgroundImage: "url('/background.webp')",
-          backgroundPosition: 'center',
-          backgroundSize: 'cover',
-          backgroundRepeat: 'no-repeat',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
           zIndex: 0,
-          pointerEvents: 'none',
         }}
-      />
+      >
+        <source src="https://cdn.pixabay.com/video/2020/07/30/45961-445054237_large.mp4" type="video/mp4" />
+      </video>
 
       {/* 2. THE WHITE OVERLAY (zIndex: 1) */}
       <div
@@ -85,8 +98,8 @@ export default function DashboardPage() {
           left: 0,
           width: '100%',
           height: '100%',
-          backgroundColor: 'rgba(255, 255, 255, 0.18)', // Keep the background image visible
-          zIndex: 1, // Changed from -1 to 1
+          backgroundColor: 'rgba(255, 255, 255, 0.40)', 
+          zIndex: 1,
         }}
       />
 
@@ -254,6 +267,9 @@ function DroughtTab({ language }: { language: Language }) {
         title={t(language, 'tab_drought_title')}
         subtitle="Spatial drought monitoring using satellite indices and live weather data"
       />
+
+      {/* NEW AI FORECAST HERE */}
+      <DroughtForecast />
 
       <DroughtAlert
         district={selectedDistrict}
