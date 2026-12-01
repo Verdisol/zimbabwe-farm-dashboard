@@ -59,6 +59,7 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
         let currentStatus = 'normal'
         if (total30 < 10) currentStatus = 'drought'
 
+        // AI OVERRIDE
         if (aiForecast && aiForecast.forecast) {
           const maxProb = Math.max(...aiForecast.forecast.map((f: any) => f.p_drought))
           if (maxProb > 0.5) {
@@ -163,6 +164,11 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
           ))}
         </div>
       </div>
+
+      {/* 🛑 THE BLINKING FOOTER TEXT */}
+      <p className="blinking-advisory" style={{ fontSize: '12px', color: '#0f172a', textAlign: 'center', fontStyle: 'italic', marginTop: '20px', fontWeight: 600, letterSpacing: '0.3px' }}>
+        Advisory based on Zimbabwe Natural Regions (NR I–V), FAO crop water requirements, ECMWF SEAS5 seasonal forecasts, Copernicus DEM terrain data, and variety maturity data from Seed Co, DR&SS and ICRISAT. Sources: Farmonaut (2026), AGRITEX Zimbabwe, MSD Zimbabwe.
+      </p>
     </div>
   )
 }
