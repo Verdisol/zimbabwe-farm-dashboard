@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getSavedLocation, District, districts } from './locationData'
-import { crops, getCropAdvice, getZoneFromLocation, getNaturalRegion, matchVarietyToSeason, irrigationAdvice, CropRequirement, CropVariety } from './cropData'
+import { crops, getCropAdvice, getZoneFromLocation, getNaturalRegion, CropRequirement } from './cropData'
 
 const cardStyle: React.CSSProperties = {
   background: 'rgba(255,255,255,0.20)',
@@ -18,7 +18,6 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
   const [location, setLocation] = useState<District>(districts[0])
   const [rainfall30d, setRainfall30d] = useState<number | null>(null)
   const [seasonalRainfall, setSeasonalRainfall] = useState<number | null>(null)
-  const [droughtStatus, setDroughtStatus] = useState<string>('normal')
   const [loading, setLoading] = useState(true)
   const [openCrop, setOpenCrop] = useState<string | null>(null)
   const [simulator, setSimulator] = useState<number | null>(null)
@@ -26,7 +25,6 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
   useEffect(() => {
     const saved = getSavedLocation()
     if (saved) setLocation(saved)
-
     const onLocationChange = () => {
       const updated = getSavedLocation()
       if (updated) setLocation(updated)
@@ -55,34 +53,25 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
         const total30 = past30.reduce((s, v) => s + (v || 0), 0)
         setRainfall30d(total30)
         setSeasonalRainfall(Math.round(total30 * 5))
-
-        let currentStatus = 'normal'
-        if (total30 < 10) currentStatus = 'drought'
-
-        // AI OVERRIDE
-        if (aiForecast && aiForecast.forecast) {
-          const maxProb = Math.max(...aiForecast.forecast.map((f: any) => f.p_drought))
-          if (maxProb > 0.5) {
-            currentStatus = 'drought'
-          }
-        }
-
-        setDroughtStatus(currentStatus)
       })
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [location, aiForecast])
+  }, [location])
 
   const zone = getZoneFromLocation(location.name)
   const region = getNaturalRegion(zone)
   const effectiveRainfall = simulator ?? seasonalRainfall ?? 0
-  const effectiveDroughtStatus = effectiveRainfall < 250 ? 'drought' : droughtStatus
+
+  let effectiveDroughtStatus = 'normal'
+  if (effectiveRainfall < 250) effectiveDroughtStatus = 'drought'
+  if (aiForecast?.forecast) {
+    const maxProb = Math.max(...aiForecast.forecast.map((f: any) => f.p_drought))
+    if (maxProb > 0.5) effectiveDroughtStatus = 'drought'
+  }
 
   const recommended = getCropAdvice(effectiveRainfall, effectiveDroughtStatus, zone)
   const fallbackCrops: CropRequirement[] = recommended.length === 0 ? crops.filter((c) => c.droughtTolerance === 'very-high' || c.droughtTolerance === 'high').slice(0, 2) : []
   const displayedRecommended = recommended.length > 0 ? recommended : fallbackCrops
-  const usingFallback = recommended.length === 0 && fallbackCrops.length > 0
-
   const notRecommended = crops.filter((c) => !displayedRecommended.find((r) => r.name === c.name))
 
   if (loading) {
@@ -93,9 +82,6 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
     )
   }
 
-  const isDrought = effectiveDroughtStatus === 'drought'
-  const daysAvailable = aiForecast?.drought_window?.historical_median_months ? aiForecast.drought_window.historical_median_months * 30 : 90
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div style={cardStyle}>
@@ -103,30 +89,39 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
           Crop Advisory for {location.name}
         </h2>
         <p style={{ fontSize: '13px', color: '#334155', marginTop: '6px' }}>
-          Based on live weather and AI Drought Forecast (Zone {zone})
+          Based on recent rainfall patterns, seasonal outlook, and agro-ecological zone {zone}
         </p>
 
-        {isDrought && aiForecast && (
-          <div style={{ marginTop: '14px', background: 'rgba(220,38,38,0.15)', border: '1px solid rgba(220,38,38,0.4)', padding: '12px', borderRadius: '10px', color: '#7f1d1d', fontSize: '13px', fontWeight: 600 }}>
-            ⚠️ AI WARNING: The model predicts a {Math.round(Math.max(...aiForecast.forecast.map((f: any) => f.p_drought)) * 100)}% chance of drought in the next 3 months. Crop recommendations have been restricted to drought-tolerant varieties to protect your harvest.
-          </div>
-        )}
+        <div style={{ marginTop: '14px', background: 'rgba(0,255,136,0.10)', border: '1px solid rgba(0,255,136,0.35)', padding: '14px', borderRadius: '12px' }}>
+          <p style={{ fontSize: '11px', color: '#0f3d20', margin: 0, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            {region.name} · Zimbabwe Agro-Ecological Zone
+          </p>
+          <p style={{ fontSize: '13px', color: '#1f2937', margin: '6px 0 0 0', fontWeight: 600 }}>Annual rainfall: {region.rainfall}</p>
+          <p style={{ fontSize: '12px', color: '#334155', margin: '4px 0 0 0', lineHeight: 1.6 }}><strong>Soils:</strong> {region.soils}</p>
+          <p style={{ fontSize: '12px', color: '#334155', margin: '2px 0 0 0', lineHeight: 1.6 }}><strong>Main crops:</strong> {region.mainCrops}</p>
+          <p style={{ fontSize: '12px', color: '#334155', margin: '2px 0 0 0', lineHeight: 1.6 }}>
+            <strong>Climate resilience:</strong> <span style={{ color: region.resilience === 'High' ? '#16803c' : region.resilience === 'Medium' ? '#f59e0b' : '#dc2626', fontWeight: 700 }}>{region.resilience}</span>
+          </p>
+          <p style={{ fontSize: '12px', color: '#475569', margin: '8px 0 0 0', lineHeight: 1.6, fontStyle: 'italic' }}>{region.description}</p>
+        </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginTop: '14px' }}>
           <div style={{ background: 'rgba(255,248,225,0.75)', padding: '12px', borderRadius: '10px' }}>
-            <p style={{ fontSize: '11px', color: '#7a4a1f', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Live Rainfall (30d)</p>
+            <p style={{ fontSize: '11px', color: '#7a4a1f', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Rainfall (past 30 days)</p>
             <p style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', margin: '4px 0 0 0' }}>{rainfall30d?.toFixed(1)} mm</p>
           </div>
           <div style={{ background: 'rgba(255,248,225,0.75)', padding: '12px', borderRadius: '10px' }}>
-            <p style={{ fontSize: '11px', color: '#7a4a1f', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Est. Seasonal Rain</p>
+            <p style={{ fontSize: '11px', color: '#7a4a1f', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Est. seasonal rainfall</p>
             <p style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', margin: '4px 0 0 0' }}>{effectiveRainfall} mm</p>
+          </div>
+          <div style={{ background: 'rgba(255,248,225,0.75)', padding: '12px', borderRadius: '10px' }}>
+            <p style={{ fontSize: '11px', color: '#7a4a1f', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Growing window</p>
+            <p style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', margin: '4px 0 0 0' }}>~150 days</p>
           </div>
         </div>
 
         <div style={{ marginTop: '16px', background: 'rgba(255,255,255,0.35)', padding: '14px', borderRadius: '10px' }}>
-          <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#0f3d20', marginBottom: '6px', textTransform: 'uppercase' }}>
-            Simulate seasonal rainfall
-          </label>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#0f3d20', marginBottom: '6px', textTransform: 'uppercase' }}>🔧 Simulate seasonal rainfall (for demonstration)</label>
           <input type="range" min="0" max="1200" step="10" value={effectiveRainfall} onChange={(e) => setSimulator(parseInt(e.target.value, 10))} style={{ width: '100%', accentColor: '#16803c' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#334155', marginTop: '4px', fontWeight: 600 }}>
             <span>0 mm</span>
@@ -134,13 +129,17 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
             <span>1200 mm</span>
           </div>
         </div>
+
+        {effectiveDroughtStatus === 'drought' && (
+          <div style={{ marginTop: '14px', background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.35)', padding: '12px', borderRadius: '10px', color: '#7f1d1d', fontSize: '13px', lineHeight: 1.6 }}>
+            ⚠️ <strong>Drought conditions detected.</strong> Only drought-tolerant crops are shown below.
+          </div>
+        )}
       </div>
 
       <div style={cardStyle}>
-        <h3 style={{ fontSize: '16px', color: '#0f3d20', margin: 0, fontWeight: 700 }}>
-          {usingFallback ? 'Best Alternative Crops' : 'Recommended Crops'} ({displayedRecommended.length})
-        </h3>
-        <p style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>Click any crop for details</p>
+        <h3 style={{ fontSize: '16px', color: '#0f3d20', margin: 0, fontWeight: 700 }}>✅ Recommended Crops ({displayedRecommended.length})</h3>
+        <p style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>Click any crop to see matching varieties and step-by-step guidance</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', marginTop: '14px' }}>
           {displayedRecommended.map((crop) => (
             <div key={crop.name} style={{ background: 'rgba(255,255,255,0.25)', borderRadius: '12px', border: '1px solid rgba(0,255,136,0.25)', overflow: 'hidden' }}>
@@ -148,6 +147,7 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
                 <div>
                   <div style={{ fontSize: '15px', fontWeight: 700, color: '#0f3d20' }}>{crop.name}</div>
                   <div style={{ fontSize: '11px', color: '#334155', marginTop: '4px' }}>Needs {crop.minRainfall}–{crop.maxRainfall} mm</div>
+                  <div style={{ fontSize: '10px', marginTop: '6px', color: '#16803c', fontWeight: 700, textTransform: 'uppercase' }}>Drought tolerance: {crop.droughtTolerance}</div>
                 </div>
                 <span style={{ fontSize: '18px', color: '#16803c' }}>{openCrop === crop.name ? '−' : '+'}</span>
               </button>
@@ -164,6 +164,20 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
           ))}
         </div>
       </div>
+
+      {notRecommended.length > 0 && (
+        <div style={cardStyle}>
+          <h3 style={{ fontSize: '16px', color: '#7f1d1d', margin: 0, fontWeight: 700 }}>⚠️ Not Recommended For This Location ({notRecommended.length})</h3>
+          <p style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>These crops require more rainfall than the current scenario allows</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
+            {notRecommended.map((c) => (
+              <span key={c.name} style={{ background: 'rgba(220,38,38,0.15)', border: '1px solid rgba(220,38,38,0.35)', color: '#7f1d1d', padding: '6px 14px', borderRadius: '999px', fontSize: '13px', fontWeight: 600 }}>
+                {c.name} — needs {c.minRainfall}+ mm
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 🛑 THE BLINKING FOOTER TEXT */}
       <p className="blinking-advisory" style={{ fontSize: '12px', color: '#0f172a', textAlign: 'center', fontStyle: 'italic', marginTop: '20px', fontWeight: 600, letterSpacing: '0.3px' }}>
