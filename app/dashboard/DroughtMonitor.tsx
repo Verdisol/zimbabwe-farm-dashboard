@@ -2,20 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getSavedLocation, District, districts } from './locationData'
-
-type MonthRain = { month: string; rain: number }
-
-type DroughtStatus = {
-  status: 'extreme-drought' | 'drought' | 'normal' | 'good' | 'bumper'
-  label: string
-  color: string
-  icon: string
-  description: string
-  percentile: number
-  last12: number
-  historicalAvg: number
-  historicalStd: number
-}
+import { getZoneFromLocation, getNaturalRegion } from './cropData'
 
 const cardStyle: React.CSSProperties = {
   background: 'rgba(255,255,255,0.20)',
@@ -25,101 +12,18 @@ const cardStyle: React.CSSProperties = {
   padding: '20px',
   border: '1px solid rgba(0,255,136,0.20)',
   boxShadow: '0 0 15px rgba(0,255,136,0.18)',
+  marginBottom: '16px'
 }
 
-function computeStatus(
-  last12: number,
-  historicalAvg: number,
-  historicalStd: number
-): DroughtStatus {
-  const z = historicalStd > 0 ? (last12 - historicalAvg) / historicalStd : 0
-  const percentile = Math.round((1 - 1 / (1 + Math.exp(-z))) * 100)
-
-  if (z < -1.5) {
-    return {
-      status: 'extreme-drought',
-      label: 'Extreme Drought',
-      color: '#7f1d1d',
-      icon: '🔥',
-      description:
-        'Rainfall is far below the long-term average. Serious risk to crop survival. Consider irrigation, drought-tolerant varieties, and seeking relief support.',
-      percentile,
-      last12,
-      historicalAvg,
-      historicalStd,
-    }
-  }
-  if (z < -0.8) {
-    return {
-      status: 'drought',
-      label: 'Drought Conditions',
-      color: '#dc2626',
-      icon: '⚠️',
-      description:
-        'Rainfall is below the long-term average. Crops may be water-stressed. Monitor soil moisture closely and prepare contingency plans.',
-      percentile,
-      last12,
-      historicalAvg,
-      historicalStd,
-    }
-  }
-  if (z < 0.5) {
-    return {
-      status: 'normal',
-      label: 'Normal Season',
-      color: '#16803c',
-      icon: '✅',
-      description:
-        'Rainfall is within the normal range for this location. Continue standard farming practices with regular monitoring.',
-      percentile,
-      last12,
-      historicalAvg,
-      historicalStd,
-    }
-  }
-  if (z < 1.5) {
-    return {
-      status: 'good',
-      label: 'Good Conditions',
-      color: '#22c55e',
-      icon: '🌱',
-      description:
-        'Rainfall is above average. Conditions are favorable for most crops. Watch for waterlogging in low-lying fields.',
-      percentile,
-      last12,
-      historicalAvg,
-      historicalStd,
-    }
-  }
-  return {
-    status: 'bumper',
-    label: 'Bumper Harvest Likely',
-    color: '#0d5a29',
-    icon: '🌾',
-    description:
-      'Rainfall is significantly above average. Conditions strongly favor high yields. Prepare storage and market access in advance.',
-    percentile,
-    last12,
-    historicalAvg,
-    historicalStd,
-  }
-}
-
-export default function DroughtMonitor({
-  onStatusChange,
-}: {
-  onStatusChange?: (status: string) => void
-} = {}) {
+export default function DroughtMonitor() {
   const [location, setLocation] = useState<District>(districts[0])
+  const [terrain, setTerrain] = useState<any>(null)
+  const [outlook, setOutlook] = useState<any>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [status, setStatus] = useState<DroughtStatus | null>(null)
-  const [monthly, setMonthly] = useState<MonthRain[]>([])
 
   useEffect(() => {
     const saved = getSavedLocation()
     if (saved) setLocation(saved)
-
     const onLocationChange = () => {
       const updated = getSavedLocation()
       if (updated) setLocation(updated)
@@ -133,190 +37,127 @@ export default function DroughtMonitor({
   }, [])
 
   useEffect(() => {
-    if (!location.lat || !location.lng || isNaN(location.lat) || isNaN(location.lng)) {
-      setError(`Invalid coordinates for ${location.name}`)
-      setLoading(false)
-      return
-    }
-
     setLoading(true)
-    setError('')
-    setStatus(null)
-    setMonthly([])
-
-    const today = new Date()
-    const endDate = today.toISOString().slice(0, 10)
-    const startYear = today.getFullYear() - 30
-    const startDate = `${startYear}-01-01`
-
-    const url =
-      `https://archive-api.open-meteo.com/v1/archive?latitude=${location.lat}&longitude=${location.lng}` +
-      `&start_date=${startDate}&end_date=${endDate}` +
-      `&daily=precipitation_sum&timezone=Africa/Harare`
-
-    fetch(url)
-      .then((r) => r.json())
-      .then((data) => {
-        const times: string[] = data.daily?.time ?? []
-        const rains: number[] = data.daily?.precipitation_sum ?? []
-
-        if (times.length < 365) {
-          throw new Error(`Not enough historical rainfall data for ${location.name}.`)
+    // Fetch Terrain (Elevation)
+    fetch(`https://api.open-meteo.com/v1/elevation?latitude=${location.lat}&longitude=${location.lng}`)
+      .then(r => r.json())
+      .then(data => {
+        const elev = data.elevation?.[0] ?? null
+        if (elev !== null) {
+          let zone = 'Unknown'
+          if (elev < 900) zone = 'Lowveld'
+          else if (elev < 1200) zone = 'Middleveld'
+          else if (elev < 2000) zone = 'Highveld'
+          else zone = 'Eastern Highlands'
+          
+          let slopeClass = 'Gentle (0–2%)'
+          let advice = 'Terrain is very flat. Excellent for mechanised farming, irrigation, and all crop types.'
+          if (zone === 'Middleveld') { slopeClass = 'Flat to Moderate (2–5%)'; advice = 'Gentle slopes. Suitable for most crops. Consider contour ploughing on sloping portions.'; }
+          if (zone === 'Highveld') { slopeClass = 'Moderate (5–10%)'; advice = 'Moderate slopes. Contour ploughing and conservation agriculture recommended.'; }
+          if (zone === 'Eastern Highlands') { slopeClass = 'Steep (>10%)'; advice = 'Steep terrain. Best for forestry, tea, and orchards. Row cropping is risky.'; }
+          
+          setTerrain({ elevation: elev, reliefZone: zone, slopeClass, advice })
         }
+      })
 
-        const monthMap = new Map<string, number>()
+    // Fetch Outlook
+    fetch(`https://seasonal-api.open-meteo.com/v1/seasonal?latitude=${location.lat}&longitude=${location.lng}&daily=precipitation_sum&forecast_days=183&timezone=Africa/Harare`)
+      .then(r => r.json())
+      .then(data => {
+        const times = data.daily?.time ?? []
+        const rains = data.daily?.precipitation_sum ?? []
+        if (times.length === 0) return
+        
+        const monthTotals = new Map<string, number>()
         times.forEach((t, i) => {
           const key = t.slice(0, 7)
-          const val = rains[i] || 0
-          monthMap.set(key, (monthMap.get(key) || 0) + val)
+          monthTotals.set(key, (monthTotals.get(key) || 0) + (rains[i] || 0))
         })
-
-        const monthKeys = Array.from(monthMap.keys()).sort()
-        const rolling12: number[] = []
-        for (let i = 11; i < monthKeys.length; i++) {
-          let sum = 0
-          for (let j = i - 11; j <= i; j++) {
-            sum += monthMap.get(monthKeys[j]) || 0
-          }
-          rolling12.push(sum)
-        }
-
-        if (rolling12.length < 10) {
-          throw new Error(`Insufficient history for ${location.name}.`)
-        }
-
-        const historical = rolling12.slice(0, -1)
-        const historicalAvg =
-          historical.reduce((s, v) => s + v, 0) / historical.length
-        const variance =
-          historical.reduce((s, v) => s + (v - historicalAvg) ** 2, 0) /
-          historical.length
-        const historicalStd = Math.sqrt(variance)
-
-        const last12 = rolling12[rolling12.length - 1]
-        const last12Months = monthKeys.slice(-12).map((k) => ({
-          month: k,
-          rain: monthMap.get(k) || 0,
-        }))
-
-        const computed = computeStatus(last12, historicalAvg, historicalStd)
-        setStatus(computed)
-        setMonthly(last12Months)
-        setLoading(false)
-
-        // Broadcast the status to the parent so it can flash the page
-        if (onStatusChange) {
-          onStatusChange(computed.status)
-        }
+        
+        const monthly = Array.from(monthTotals.entries()).map(([month, rainMm]) => ({ month, rainMm }))
+        const avgMonthly = monthly.reduce((s, m) => s + m.rainMm, 0) / (monthly.length || 1)
+        
+        let status = 'Normal'
+        let color = '#16803c'
+        if (avgMonthly < 30) { status = 'Below Normal'; color = '#dc2626' }
+        if (avgMonthly > 90) { status = 'Above Normal'; color = '#22c55e' }
+        
+        setOutlook({ status, color, anomaly: avgMonthly, monthly })
       })
-      .catch((err) => {
-        setError(err.message || 'Could not load historical rainfall.')
-        setLoading(false)
-        if (onStatusChange) onStatusChange('normal')
-      })
-  }, [location, onStatusChange])
+      .finally(() => setLoading(false))
+  }, [location])
 
-  if (loading) {
-    return (
-      <div style={{ ...cardStyle, width: '100%', maxWidth: '900px', margin: '0 auto' }}>
-        <p style={{ color: '#334155', margin: 0 }}>
-          Loading 30 years of rainfall history for {location.name}...
-        </p>
-      </div>
-    )
-  }
+  if (loading) return <div style={cardStyle}><p>Loading detailed monitor...</p></div>
 
-  if (error) {
-    return (
-      <div style={{ ...cardStyle, width: '100%', maxWidth: '900px', margin: '0 auto', color: '#dc2626' }}>
-        {error}
-      </div>
-    )
-  }
-
-  if (!status) return null
-
-  const maxMonthly = Math.max(...monthly.map((m) => m.rain), 1)
-  const isDrought = status.status === 'drought' || status.status === 'extreme-drought'
-  const isExtreme = status.status === 'extreme-drought'
+  const zoneKey = getZoneFromLocation(location.name)
+  const region = getNaturalRegion(zoneKey)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%', maxWidth: '900px', margin: '0 auto' }}>
-      {/* Status card */}
-      <div
-        style={{
-          ...cardStyle,
-          borderLeft: `6px solid ${status.color}`,
-          background: isDrought
-            ? 'rgba(220,38,38,0.15)'
-            : status.status === 'bumper'
-            ? 'rgba(13,90,41,0.18)'
-            : status.status === 'good'
-            ? 'rgba(34,197,94,0.14)'
-            : 'rgba(255,255,255,0.20)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ fontSize: '56px' }}>{status.icon}</div>
-          <div style={{ flex: 1 }}>
-            <p style={{ fontSize: '12px', color: '#334155', margin: 0, fontWeight: 600, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-              Rainfall-Based Drought Status for {location.name}
-            </p>
-            <h2 style={{ fontSize: '28px', fontWeight: 800, color: status.color, margin: '4px 0 0 0', textShadow: '0 1px 3px rgba(255,255,255,0.6)' }}>
-              {status.label}
-            </h2>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      
+      {/* Terrain Card */}
+      {terrain && (
+        <div style={{ ...cardStyle, borderLeft: '6px solid #8b5cf6', background: 'rgba(139,92,246,0.08)' }}>
+          <h3 style={{ fontSize: '15px', color: '#4c1d95', margin: 0, fontWeight: 700 }}>Terrain & Elevation for {location.name}</h3>
+          <p style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>Copernicus DEM GLO-90 via Open-Meteo</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px', marginTop: '14px' }}>
+            <div style={{ background: 'rgba(255,255,255,0.35)', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
+              <p style={{ fontSize: '11px', color: '#4c1d95', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Elevation</p>
+              <p style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', margin: '4px 0 0 0' }}>{terrain.elevation.toFixed(0)} m</p>
+            </div>
+            <div style={{ background: 'rgba(255,255,255,0.35)', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
+              <p style={{ fontSize: '11px', color: '#4c1d95', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Relief Zone</p>
+              <p style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', margin: '4px 0 0 0' }}>{terrain.reliefZone}</p>
+            </div>
+            <div style={{ background: 'rgba(255,255,255,0.35)', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>
+              <p style={{ fontSize: '11px', color: '#4c1d95', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Slope Class</p>
+              <p style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', margin: '4px 0 0 0' }}>{terrain.slopeClass}</p>
+            </div>
+          </div>
+          <div style={{ marginTop: '12px', background: 'rgba(139,92,246,0.10)', border: '1px solid rgba(139,92,246,0.30)', padding: '12px', borderRadius: '10px' }}>
+            <p style={{ fontSize: '12px', color: '#1f2937', margin: 0, lineHeight: 1.6 }}><strong>Terrain advice:</strong> {terrain.advice}</p>
           </div>
         </div>
-        <p style={{ fontSize: '14px', color: '#1f2937', lineHeight: 1.7, marginTop: '16px' }}>
-          {status.description}
-        </p>
-      </div>
+      )}
 
-      {/* Numeric tiles */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-        <div style={cardStyle}>
-          <p style={{ fontSize: '12px', color: '#334155', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Last 12 months rainfall</p>
-          <p style={{ fontSize: '26px', fontWeight: 800, color: '#0f172a', margin: '6px 0 0 0' }}>{status.last12.toFixed(0)} mm</p>
-        </div>
-        <div style={cardStyle}>
-          <p style={{ fontSize: '12px', color: '#334155', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>30-year average</p>
-          <p style={{ fontSize: '26px', fontWeight: 800, color: '#0f172a', margin: '6px 0 0 0' }}>{status.historicalAvg.toFixed(0)} mm</p>
-        </div>
-        <div style={cardStyle}>
-          <p style={{ fontSize: '12px', color: '#334155', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Deviation</p>
-          <p style={{ fontSize: '26px', fontWeight: 800, color: status.last12 >= status.historicalAvg ? '#16803c' : '#dc2626', margin: '6px 0 0 0' }}>
-            {status.last12 >= status.historicalAvg ? '+' : ''}{(((status.last12 - status.historicalAvg) / status.historicalAvg) * 100).toFixed(1)}%
-          </p>
-        </div>
-        <div style={cardStyle}>
-          <p style={{ fontSize: '12px', color: '#334155', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Percentile Rank</p>
-          <p style={{ fontSize: '26px', fontWeight: 800, color: status.color, margin: '6px 0 0 0' }}>{status.percentile}th</p>
-        </div>
-      </div>
+      {/* Outlook Card */}
+      {outlook && (
+        <div style={{ ...cardStyle, borderLeft: `6px solid ${outlook.color}`, background: outlook.status === 'Below Normal' ? 'rgba(220,38,38,0.10)' : 'rgba(255,255,255,0.20)' }}>
+          <h3 style={{ fontSize: '15px', color: '#0f3d20', margin: 0, fontWeight: 700 }}>Seasonal Climate Outlook — Next 6 Months</h3>
+          <p style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>ECMWF SEAS5 via Open-Meteo Seasonal API</p>
+          
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '14px', padding: '14px', background: 'rgba(255,255,255,0.35)', borderRadius: '12px' }}>
+            <span style={{ fontSize: '36px' }}>{outlook.status === 'Below Normal' ? '⚠️' : outlook.status === 'Above Normal' ? '🌧️' : '✅'}</span>
+            <div>
+              <p style={{ fontSize: '20px', fontWeight: 800, color: outlook.color, margin: 0 }}>{outlook.status}</p>
+              <p style={{ fontSize: '12px', color: '#334155', margin: '4px 0 0 0' }}>Seasonal rainfall outlook for {location.name}</p>
+            </div>
+          </div>
 
-      {/* Monthly chart */}
-      <div style={cardStyle}>
-        <h3 style={{ fontSize: '14px', color: '#0f3d20', margin: '0 0 12px 0', fontWeight: 700, textShadow: '0 1px 3px rgba(255,255,255,0.6)' }}>
-          📊 Monthly Rainfall — Last 12 Months ({location.name})
-        </h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gap: '6px', alignItems: 'end', height: '180px' }}>
-          {monthly.map((m) => {
-            const h = (m.rain / maxMonthly) * 150
-            const monthName = new Date(m.month + '-01').toLocaleDateString('en', { month: 'short' })
-            return (
-              <div key={m.month} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
-                <div style={{ fontSize: '10px', color: '#0f3d20', fontWeight: 600, marginBottom: '2px' }}>{m.rain.toFixed(0)}</div>
-                <div style={{ width: '100%', height: `${Math.max(h, 2)}px`, background: 'linear-gradient(180deg, #16803c, #0d5a29)', borderRadius: '4px 4px 0 0', boxShadow: '0 0 8px rgba(0,255,136,0.25)' }} />
-                <div style={{ fontSize: '10px', color: '#334155', marginTop: '4px' }}>{monthName}</div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
+          <div style={{ marginTop: '12px', background: 'rgba(255,248,225,0.75)', padding: '12px', borderRadius: '10px' }}>
+            <p style={{ fontSize: '11px', color: '#7a4a1f', margin: 0, fontWeight: 600, textTransform: 'uppercase' }}>Forecast precipitation average</p>
+            <p style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', margin: '4px 0 0 0' }}>{outlook.anomaly.toFixed(1)} mm/month</p>
+          </div>
 
-      <p style={{ fontSize: '11px', color: '#475569', textAlign: 'center', fontStyle: 'italic', margin: 0 }}>
-        Based on 30 years of daily rainfall from Open-Meteo Archive API. Drought classification uses z-score on rolling 12-month totals.
-      </p>
+          <div style={{ marginTop: '14px' }}>
+            <p style={{ fontSize: '11px', color: '#0f3d20', margin: '0 0 8px 0', fontWeight: 700, textTransform: 'uppercase' }}>Month-by-month projection</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: '8px' }}>
+              {outlook.monthly.slice(0, 6).map((m: any) => {
+                const monthName = new Date(m.month + '-01').toLocaleDateString('en', { month: 'short', year: '2-digit' })
+                const isDry = m.rainMm < 40
+                return (
+                  <div key={m.month} style={{ background: isDry ? 'rgba(220,38,38,0.10)' : 'rgba(255,255,255,0.35)', padding: '10px', borderRadius: '10px', textAlign: 'center', border: isDry ? '1px solid rgba(220,38,38,0.35)' : '1px solid rgba(0,255,136,0.20)' }}>
+                    <div style={{ fontSize: '11px', color: '#334155', fontWeight: 600 }}>{monthName}</div>
+                    <div style={{ fontSize: '16px', fontWeight: 800, color: isDry ? '#dc2626' : '#0f172a', marginTop: '4px' }}>{m.rainMm.toFixed(0)}</div>
+                    <div style={{ fontSize: '10px', color: '#475569' }}>mm</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+      
     </div>
   )
 }
