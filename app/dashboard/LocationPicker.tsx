@@ -1,20 +1,35 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import {
-  districts,
-  District,
-  getSavedLocation,
-  saveLocation,
-  findNearestDistrict,
-} from './locationData'
+import { useEffect, useState, useRef } from 'react'
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
+import L from 'leaflet'
+import { toast } from 'sonner'
+import { districts, District, getSavedLocation, saveLocation, findNearestDistrict } from './locationData'
+
+// Fix for default Leaflet marker icons in Next.js
+delete (L.Icon.Default.prototype as any)._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+});
+
+// Helper component to fly the map when coordinates change
+function MapFlyTo({ center, zoom }: { center: [number, number], zoom: number }) {
+  const map = useMap()
+  useEffect(() => {
+    map.flyTo(center, zoom, { duration: 1.5 })
+  }, [center, zoom, map])
+  return null
+}
 
 export default function LocationPicker() {
   const [selected, setSelected] = useState<District>(districts[0])
   const [mapLoaded, setMapLoaded] = useState(false)
+  const [locating, setLocating] = useState(false)
   const mapRef = useRef<any>(null)
   const markerRef = useRef<any>(null)
-  const mapContainerRef = useRef<HTMLDivElement>(null)
 
   // Load saved location on mount
   useEffect(() => {
@@ -44,12 +59,12 @@ export default function LocationPicker() {
 
   // Set up map
   useEffect(() => {
-    if (!mapLoaded || !mapContainerRef.current) return
+    if (!mapLoaded) return
     const L = (window as any).L
     if (!L) return
 
     if (!mapRef.current) {
-      mapRef.current = L.map(mapContainerRef.current, {
+      mapRef.current = L.map('farm-map-picker', {
         center: [selected.lat, selected.lng],
         zoom: 8,
         scrollWheelZoom: false,
@@ -102,6 +117,40 @@ export default function LocationPicker() {
     }
   }
 
+  // 🛑 GPS LOCATION LOGIC
+  const handleGetGPS = () => {
+    if (!navigator.geolocation) {
+      toast.error('GPS is not supported by your browser.')
+      return
+    }
+
+    setLocating(true)
+    toast.info('Finding your location...', { description: 'Please allow GPS access if prompted.' })
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords
+        // Snap to the nearest known district
+        const nearest = findNearestDistrict(latitude, longitude)
+        
+        setSelected(nearest)
+        saveLocation(nearest)
+        setLocating(false)
+        
+        toast.success(`Location found: ${nearest.name}`, {
+          description: `Coordinates: ${latitude.toFixed(3)}, ${longitude.toFixed(3)}`,
+        })
+      },
+      (error) => {
+        setLocating(false)
+        toast.error('Could not get GPS location', {
+          description: error.message || 'Please check your device settings.',
+        })
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    )
+  }
+
   return (
     <div
       style={{
@@ -121,32 +170,16 @@ export default function LocationPicker() {
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div>
-          <h3
-            style={{
-              fontSize: '15px',
-              color: '#0f172a',
-              margin: 0,
-              fontWeight: 700,
-              textShadow: '0 1px 3px rgba(255,255,255,0.5)',
-            }}
-          >
+          <h3 style={{ fontSize: '15px', color: '#0f172a', margin: 0, fontWeight: 700, textShadow: '0 1px 3px rgba(255,255,255,0.5)' }}>
             📍 My Location
           </h3>
           <p style={{ fontSize: '12px', color: '#334155', margin: '2px 0 0 0' }}>
-            Pick a district or click the map
+            Pick a district, use GPS, or click the map
           </p>
         </div>
 
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '12px',
-              fontWeight: 600,
-              color: '#1f2937',
-              marginBottom: '4px',
-            }}
-          >
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#1f2937', marginBottom: '4px' }}>
             District
           </label>
           <select
@@ -174,6 +207,30 @@ export default function LocationPicker() {
           </select>
         </div>
 
+        {/* 🛑 GPS BUTTON */}
+        <button
+          onClick={handleGetGPS}
+          disabled={locating}
+          style={{
+            width: '100%',
+            height: '42px',
+            background: locating ? '#94a3b8' : '#16803c',
+            color: 'white',
+            border: 'none',
+            borderRadius: '10px',
+            fontSize: '14px',
+            fontWeight: 600,
+            cursor: locating ? 'not-allowed' : 'pointer',
+            boxShadow: '0 0 15px rgba(0,255,136,0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px'
+          }}
+        >
+          {locating ? '📡 Finding GPS...' : '📡 Use My GPS Location'}
+        </button>
+
         <div
           style={{
             background: 'rgba(255,248,225,0.75)',
@@ -184,12 +241,8 @@ export default function LocationPicker() {
             lineHeight: 1.6,
           }}
         >
-          <div>
-            <strong>{selected.name}</strong> · {selected.province}
-          </div>
-          <div>
-            {selected.lat.toFixed(3)}, {selected.lng.toFixed(3)}
-          </div>
+          <div><strong>{selected.name}</strong> · {selected.province}</div>
+          <div>{selected.lat.toFixed(3)}, {selected.lng.toFixed(3)}</div>
         </div>
 
         <p style={{ fontSize: '11px', color: '#475569', margin: 0, fontStyle: 'italic' }}>
@@ -198,9 +251,10 @@ export default function LocationPicker() {
       </div>
 
       <div
-        ref={mapContainerRef}
+        ref={mapRef}
+        id="farm-map-picker"
         style={{
-          minHeight: '220px',
+          minHeight: '280px',
           borderRadius: '12px',
           overflow: 'hidden',
           border: '1px solid rgba(0,255,136,0.25)',
