@@ -149,11 +149,10 @@ function OverviewTab({ language }: { language: Language }) {
       <SectionHeading title={t(language, 'tab_overview_title')} subtitle={t(language, 'tab_overview_sub')} />
       <LocationPicker />
       <StatCards />
-      <div style={{ marginBottom: '16px' }}><GlowWrapper><WeatherCard /></GlowWrapper></div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '16px' }}>
-        <GlowWrapper><PredictionCard /></GlowWrapper>
-        <GlowWrapper><ChartSection /></GlowWrapper>
+      <div style={{ marginBottom: '16px' }}>
+        <GlowWrapper><WeatherCard /></GlowWrapper>
       </div>
+      {/* 🛑 PredictionCard and ChartSection removed from Overview */}
     </>
   )
 }
@@ -202,7 +201,6 @@ function DroughtTab({ language, aiForecast, aiLoading, aiError }: { language: La
       )}
 
       <div style={{ marginBottom: '16px' }}>
-        {/* 🛑 Passing AI Forecast to Drought Monitor */}
         <DroughtMonitor aiForecast={aiForecast} />
       </div>
 
@@ -225,7 +223,15 @@ function DiagnoseTab({ language }: { language: Language }) {
 }
 
 function PredictionsTab({ language }: { language: Language }) {
-  return (<><SectionHeading title={t(language, 'tab_predictions_title')} subtitle={t(language, 'tab_predictions_sub')} /><div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '16px' }}><GlowWrapper><ChartSection /></GlowWrapper><GlowWrapper><PredictionCard /></GlowWrapper></div></>)
+  return (
+    <>
+      <SectionHeading title={t(language, 'tab_predictions_title')} subtitle={t(language, 'tab_predictions_sub')} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '16px' }}>
+        <GlowWrapper><ChartSection /></GlowWrapper>
+        <GlowWrapper><PredictionCard /></GlowWrapper>
+      </div>
+    </>
+  )
 }
 
 function ChartsTab({ language }: { language: Language }) {
