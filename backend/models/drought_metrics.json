@@ -1,0 +1,41 @@
+{
+  "split_year": 2015,
+  "leads": {
+    "1": {
+      "n_train": 17245,
+      "n_test": 7693,
+      "weighted_kappa": 0.396,
+      "kappa_95ci": [
+        0.275,
+        0.491
+      ],
+      "baseline_persistence_kappa": 0.33,
+      "balanced_accuracy": 0.522,
+      "validated": false
+    },
+    "2": {
+      "n_train": 17245,
+      "n_test": 7633,
+      "weighted_kappa": 0.29,
+      "kappa_95ci": [
+        0.189,
+        0.363
+      ],
+      "baseline_persistence_kappa": 0.12,
+      "balanced_accuracy": 0.471,
+      "validated": true
+    },
+    "3": {
+      "n_train": 17245,
+      "n_test": 7584,
+      "weighted_kappa": 0.069,
+      "kappa_95ci": [
+        -0.039,
+        0.164
+      ],
+      "baseline_persistence_kappa": 0.011,
+      "balanced_accuracy": 0.366,
+      "validated": false
+    }
+  }
+}
