@@ -83,7 +83,6 @@ export default function DashboardPage() {
         height: '100vh',
         overflow: 'hidden',
         position: 'relative',
-        // 🛑 BACKGROUND OPACITY REDUCED TO 20% (0.20) SO THE IMAGE SHOWS CLEARLY
         backgroundImage: 'linear-gradient(rgba(255,255,255,0.20), rgba(255,255,255,0.20)), url(/background.webp)',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
@@ -203,7 +202,8 @@ function DroughtTab({ language, aiForecast, aiLoading, aiError }: { language: La
       )}
 
       <div style={{ marginBottom: '16px' }}>
-        <DroughtMonitor />
+        {/* 🛑 Passing AI Forecast to Drought Monitor */}
+        <DroughtMonitor aiForecast={aiForecast} />
       </div>
 
       <CropAdvisor aiForecast={aiForecast} />
