@@ -15,6 +15,7 @@ import CropAdvisor from './CropAdvisor'
 import DroughtAlert from './DroughtAlert'
 import DiseaseScanner from './DiseaseScanner'
 import DroughtForecast from './DroughtForecast'
+import DroughtMonitor from './DroughtMonitor'
 import { getSavedLocation } from './locationData'
 import { learnItems, learnCategories, LearnCategory } from './learnData'
 import { Language, getSavedLanguage, t } from './translations'
@@ -41,7 +42,6 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview')
   const [language, setLanguage] = useState<Language>('en')
   
-  // GLOBAL AI STATE (Fetched once, passed everywhere)
   const [aiForecast, setAiForecast] = useState<any>(null)
   const [aiLoading, setAiLoading] = useState(true)
   const [aiError, setAiError] = useState('')
@@ -52,7 +52,6 @@ export default function DashboardPage() {
     window.addEventListener('languageChanged', onLanguageChange)
     window.addEventListener('storage', onLanguageChange)
 
-    // Fetch AI Forecast for the whole page
     const loc = getSavedLocation()
     const district = loc ? loc.name : 'Harare'
 
@@ -77,9 +76,8 @@ export default function DashboardPage() {
     }
   }, [])
 
-  // Calculate if we need the red blinking alert
   const maxDroughtProb = aiForecast?.forecast ? Math.max(...aiForecast.forecast.map((f: any) => f.p_drought)) : 0
-  const isSevereDrought = maxDroughtProb > 0.6
+  const isSevereDrought = maxDroughtProb > 0.5
 
   return (
     <div
@@ -108,14 +106,7 @@ export default function DashboardPage() {
             {activeTab === 'overview' && <OverviewTab language={language} />}
             {activeTab === 'map' && <MapTab language={language} />}
             {activeTab === 'weather' && <WeatherTab language={language} />}
-            {activeTab === 'drought' && (
-              <DroughtTab 
-                language={language} 
-                aiForecast={aiForecast} 
-                aiLoading={aiLoading} 
-                aiError={aiError} 
-              />
-            )}
+            {activeTab === 'drought' && <DroughtTab language={language} aiForecast={aiForecast} aiLoading={aiLoading} aiError={aiError} />}
             {activeTab === 'diagnose' && <DiagnoseTab language={language} />}
             {activeTab === 'predictions' && <PredictionsTab language={language} />}
             {activeTab === 'charts' && <ChartsTab language={language} />}
@@ -191,16 +182,12 @@ function DroughtTab({ language, aiForecast, aiLoading, aiError }: { language: La
     <>
       <SectionHeading title={t(language, 'tab_drought_title')} subtitle="AI Spatial drought monitoring using Random Forest and El Niño data" />
       
-      {/* 1. AI Backend Forecast (Passed from parent) */}
       <DroughtForecast data={aiForecast} loading={aiLoading} error={aiError} />
       
-      {/* 2. Alerts based on map selection */}
       <DroughtAlert district={selectedDistrict} onClose={() => setSelectedDistrict(null)} />
 
-      {/* 3. Interactive Map */}
       <div style={{ marginBottom: '20px' }}><DroughtMap onSelect={setSelectedDistrict} /></div>
 
-      {/* 4. Satellite Indices from Map Click */}
       {selectedDistrict && selectedDistrict.indices && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px', marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.30)', backdropFilter: 'blur(10px)', border: '1px solid rgba(0,255,136,0.25)', borderRadius: '16px', boxShadow: '0 0 15px rgba(0,255,136,0.18)' }}>
           <IndexTile label="Drought Score" value={`${selectedDistrict.score?.toFixed(0)}/100`} color={selectedDistrict.score >= 71 ? '#dc2626' : selectedDistrict.score >= 51 ? '#f59e0b' : '#16803c'} />
@@ -212,7 +199,11 @@ function DroughtTab({ language, aiForecast, aiLoading, aiError }: { language: La
         </div>
       )}
 
-      {/* 5. Crop Advisor (Gets the AI Forecast to override recommendations) */}
+      {/* Keeping the detailed satellite monitor */}
+      <div style={{ marginBottom: '16px' }}>
+        <DroughtMonitor />
+      </div>
+
       <CropAdvisor aiForecast={aiForecast} />
     </>
   )
