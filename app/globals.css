@@ -1,4 +1,12 @@
-/* Fast blink with white shadow for the advisory footer */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
 @keyframes blink-fast-shadow {
   0%, 100% { 
     opacity: 1; 
