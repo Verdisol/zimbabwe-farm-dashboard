@@ -56,15 +56,13 @@ export default function CropAdvisor({ aiForecast }: { aiForecast?: any }) {
         setRainfall30d(total30)
         setSeasonalRainfall(Math.round(total30 * 5))
 
-        // Base status from live weather
         let currentStatus = 'normal'
         if (total30 < 10) currentStatus = 'drought'
 
-        // 🛑 AI OVERRIDE: If the backend AI predicts drought, force drought status
         if (aiForecast && aiForecast.forecast) {
           const maxProb = Math.max(...aiForecast.forecast.map((f: any) => f.p_drought))
           if (maxProb > 0.5) {
-            currentStatus = 'drought' // Force system to recommend drought-tolerant crops
+            currentStatus = 'drought'
           }
         }
 
