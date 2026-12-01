@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import 'leaflet/dist/leaflet.css'
 import { toast } from 'sonner'
 import { getSavedLocation } from './locationData'
+import SpiLegend from './SpiLegend'
+import { spiColor } from './spiScale'
 
 function MapFlyTo({ center, zoom }: { center: [number, number], zoom: number }) {
   const map = useMap()
@@ -42,37 +44,34 @@ export default function DroughtMap({ onSelect }: { onSelect: (data: any) => void
     }
   }, [])
 
-  const getColor = (score: number) => {
-    if (score >= 71) return '#ef4444'
-    if (score >= 51) return '#f97316'
-    if (score >= 31) return '#eab308'
-    return '#22c55e'
-  }
-
   const handleDistrictClick = (feature: any) => {
     const props = feature.properties
-    const score = props.Drought_Score || 0
+    // We pass the whole properties object to the parent for the indices panel
     onSelect({
       name: props.ADM2_NAME || props.ADM1_NAME || 'Unknown',
-      score: score,
+      score: props.Drought_Score || 0,
       indices: props,
     })
   }
 
   const geoStyle = (feature: any) => {
-    const score = feature.properties?.Drought_Score || 0
+    // 🛑 USE SPI PROXY FOR THE COLOR
+    const spiValue = feature.properties?.SPI_proxy ?? 0
     return {
-      fillColor: getColor(score),
-      fillOpacity: 0.7,
-      color: '#fff',
+      fillColor: spiColor(spiValue),
+      fillOpacity: 0.8,
+      color: '#475569', // Darker border for the map
       weight: 1,
     }
   }
 
   const onEachFeature = (feature: any, layer: any) => {
-    const score = feature.properties?.Drought_Score || 0
+    const props = feature.properties
+    const name = props?.ADM2_NAME || 'District'
+    const spi = props?.SPI_proxy?.toFixed(2) ?? 'N/A'
+    
     layer.bindTooltip(
-      `${feature.properties?.ADM2_NAME || 'District'} (Score: ${score.toFixed(0)})`,
+      `${name} (SPI: ${spi})`,
       { sticky: true }
     )
     layer.on({ click: () => handleDistrictClick(feature) })
@@ -94,12 +93,9 @@ export default function DroughtMap({ onSelect }: { onSelect: (data: any) => void
         <MapFlyTo center={mapCenter} zoom={mapZoom} />
       </MapContainer>
 
-      <div style={{ position: 'absolute', bottom: '16px', right: '16px', background: 'rgba(255,255,255,0.92)', backdropFilter: 'blur(10px)', padding: '12px', borderRadius: '10px', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, fontSize: '12px' }}>
-        <div style={{ fontWeight: 700, marginBottom: '8px', color: '#0f3d20' }}>Drought Score</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#22c55e' }} /> 0–30 (Normal)</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#eab308' }} /> 31–50 (Watch)</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#f97316' }} /> 51–70 (Alert)</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#ef4444' }} /> 71–100 (Severe)</div>
+      {/* 🛑 THE NEW ACADEMIC SPI LEGEND */}
+      <div style={{ position: 'absolute', left: '16px', bottom: '16px', zIndex: 1000 }}>
+        <SpiLegend scaleMonths={3} reference="1991–2020" validFor="Current Season" />
       </div>
     </div>
   )
