@@ -67,17 +67,19 @@ export default function DroughtMap({
     })
   }
 
-  const onEachFeature = (feature: any, layer: any) => {
+  // 🛑 FIX: Separate the style function (1 argument) from the event function (2 arguments)
+  const geoStyle = (feature: any) => {
     const score = feature.properties.Drought_Score || 0
-    const color = getColor(score)
-
-    layer.setStyle({
-      fillColor: color,
+    return {
+      fillColor: getColor(score),
       fillOpacity: 0.7,
       color: '#fff',
       weight: 1,
-    })
+    }
+  }
 
+  const onEachFeature = (feature: any, layer: any) => {
+    const score = feature.properties.Drought_Score || 0
     layer.bindTooltip(
       `${feature.properties.ADM2_NAME || 'District'} (Score: ${score.toFixed(0)})`,
       { sticky: true }
@@ -97,7 +99,10 @@ export default function DroughtMap({
     <div style={{ position: 'relative', height: '500px', width: '100%', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 0 15px rgba(0,255,136,0.25)', border: '1px solid rgba(0,255,136,0.30)', zIndex: 0 }}>
       <MapContainer center={mapCenter} zoom={mapZoom} style={{ height: '100%', width: '100%' }}>
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
-        <GeoJSON data={geoData} style={onEachFeature} />
+        
+        {/* 🛑 FIX: Apply the functions to the correct props */}
+        <GeoJSON data={geoData} style={geoStyle} onEachFeature={onEachFeature} />
+        
         <MapFlyTo center={mapCenter} zoom={mapZoom} />
       </MapContainer>
 
