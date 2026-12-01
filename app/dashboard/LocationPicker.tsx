@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { toast } from 'sonner'
@@ -24,11 +24,19 @@ function MapFlyTo({ center, zoom }: { center: [number, number], zoom: number }) 
   return null
 }
 
+// Helper component to handle map clicks
+function MapClickHandler({ onClick }: { onClick: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click: (e) => {
+      onClick(e.latlng.lat, e.latlng.lng)
+    },
+  })
+  return null
+}
+
 export default function LocationPicker() {
   const [selected, setSelected] = useState<District>(districts[0])
-  const [mapLoaded, setMapLoaded] = useState(false)
   const [locating, setLocating] = useState(false)
-  const mapRef = useRef<any>(null)
   const markerRef = useRef<any>(null)
 
   // Load saved location on mount
@@ -36,78 +44,6 @@ export default function LocationPicker() {
     const saved = getSavedLocation()
     if (saved) setSelected(saved)
   }, [])
-
-  // Load Leaflet
-  useEffect(() => {
-    if (document.getElementById('leaflet-css-loc')) {
-      setMapLoaded(true)
-      return
-    }
-
-    const link = document.createElement('link')
-    link.id = 'leaflet-css-loc'
-    link.rel = 'stylesheet'
-    link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
-    document.head.appendChild(link)
-
-    const script = document.createElement('script')
-    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
-    script.async = true
-    script.onload = () => setMapLoaded(true)
-    document.body.appendChild(script)
-  }, [])
-
-  // Set up map
-  useEffect(() => {
-    if (!mapLoaded) return
-    const L = (window as any).L
-    if (!L) return
-
-    if (!mapRef.current) {
-      mapRef.current = L.map('farm-map-picker', {
-        center: [selected.lat, selected.lng],
-        zoom: 8,
-        scrollWheelZoom: false,
-      })
-
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap',
-        maxZoom: 18,
-      }).addTo(mapRef.current)
-
-      markerRef.current = L.marker([selected.lat, selected.lng], {
-        draggable: true,
-      }).addTo(mapRef.current)
-
-      // When user drags the marker, find nearest district
-      markerRef.current.on('dragend', (e: any) => {
-        const { lat, lng } = e.target.getLatLng()
-        const nearest = findNearestDistrict(lat, lng)
-        setSelected(nearest)
-        saveLocation(nearest)
-      })
-
-      // When user clicks the map, move marker there
-      mapRef.current.on('click', (e: any) => {
-        const { lat, lng } = e.latlng
-        markerRef.current.setLatLng([lat, lng])
-        const nearest = findNearestDistrict(lat, lng)
-        setSelected(nearest)
-        saveLocation(nearest)
-      })
-    } else {
-      mapRef.current.setView([selected.lat, selected.lng], 8)
-      markerRef.current.setLatLng([selected.lat, selected.lng])
-    }
-  }, [mapLoaded])
-
-  // When dropdown changes, update map marker
-  useEffect(() => {
-    if (mapRef.current && markerRef.current) {
-      mapRef.current.setView([selected.lat, selected.lng], 8)
-      markerRef.current.setLatLng([selected.lat, selected.lng])
-    }
-  }, [selected])
 
   const handleDropdownChange = (name: string) => {
     const district = districts.find((d) => d.name === name)
@@ -117,7 +53,23 @@ export default function LocationPicker() {
     }
   }
 
-  // 🛑 GPS LOCATION LOGIC
+  const handleMapClick = (lat: number, lng: number) => {
+    const nearest = findNearestDistrict(lat, lng)
+    setSelected(nearest)
+    saveLocation(nearest)
+  }
+
+  const handleMarkerDragEnd = () => {
+    if (markerRef.current) {
+      const marker = markerRef.current
+      const { lat, lng } = marker.getLatLng()
+      const nearest = findNearestDistrict(lat, lng)
+      setSelected(nearest)
+      saveLocation(nearest)
+    }
+  }
+
+  // 🛑 GPS Location Logic
   const handleGetGPS = () => {
     if (!navigator.geolocation) {
       toast.error('GPS is not supported by your browser.')
@@ -130,7 +82,6 @@ export default function LocationPicker() {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const { latitude, longitude } = position.coords
-        // Snap to the nearest known district
         const nearest = findNearestDistrict(latitude, longitude)
         
         setSelected(nearest)
@@ -149,6 +100,12 @@ export default function LocationPicker() {
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     )
+  }
+
+  const eventHandlers = {
+    dragend() {
+      handleMarkerDragEnd()
+    },
   }
 
   return (
@@ -251,15 +208,37 @@ export default function LocationPicker() {
       </div>
 
       <div
-        ref={mapRef}
-        id="farm-map-picker"
         style={{
           minHeight: '280px',
           borderRadius: '12px',
           overflow: 'hidden',
           border: '1px solid rgba(0,255,136,0.25)',
+          position: 'relative',
+          zIndex: 0,
         }}
-      />
+      >
+        <MapContainer
+          center={[selected.lat, selected.lng]}
+          zoom={8}
+          style={{ height: '100%', width: '100%', zIndex: 0 }}
+          scrollWheelZoom={false}
+        >
+          <TileLayer
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution="&copy; OpenStreetMap"
+          />
+          <Marker
+            position={[selected.lat, selected.lng]}
+            draggable={true}
+            eventHandlers={eventHandlers}
+            ref={markerRef}
+          >
+            <Popup>{selected.name}</Popup>
+          </Marker>
+          <MapFlyTo center={[selected.lat, selected.lng]} zoom={8} />
+          <MapClickHandler onClick={handleMapClick} />
+        </MapContainer>
+      </div>
     </div>
   )
 }
