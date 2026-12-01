@@ -83,7 +83,8 @@ export default function DashboardPage() {
         height: '100vh',
         overflow: 'hidden',
         position: 'relative',
-        backgroundImage: 'linear-gradient(rgba(255,255,255,0.60), rgba(255,255,255,0.60)), url(/background.webp)',
+        // 🛑 BACKGROUND OPACITY REDUCED TO 20% (0.20) SO THE IMAGE SHOWS CLEARLY
+        backgroundImage: 'linear-gradient(rgba(255,255,255,0.20), rgba(255,255,255,0.20)), url(/background.webp)',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',
@@ -185,16 +186,11 @@ function DroughtTab({ language, aiForecast, aiLoading, aiError }: { language: La
     <>
       <SectionHeading title={t(language, 'tab_drought_title')} subtitle="AI Spatial drought monitoring using Random Forest and El Niño data" />
       
-      {/* 1. AI Backend Forecast */}
       <DroughtForecast data={aiForecast} loading={aiLoading} error={aiError} />
-      
-      {/* 2. Map Alerts */}
       <DroughtAlert district={selectedDistrict} onClose={() => setSelectedDistrict(null)} />
 
-      {/* 3. Map */}
       <div style={{ marginBottom: '20px' }}><DroughtMap onSelect={setSelectedDistrict} /></div>
 
-      {/* 4. Satellite Indices */}
       {selectedDistrict && selectedDistrict.indices && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px', marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.30)', backdropFilter: 'blur(10px)', border: '1px solid rgba(0,255,136,0.25)', borderRadius: '16px', boxShadow: '0 0 15px rgba(0,255,136,0.18)' }}>
           <IndexTile label="Drought Score" value={`${selectedDistrict.score?.toFixed(0)}/100`} color={selectedDistrict.score >= 71 ? '#dc2626' : selectedDistrict.score >= 51 ? '#f59e0b' : '#16803c'} />
@@ -206,12 +202,10 @@ function DroughtTab({ language, aiForecast, aiLoading, aiError }: { language: La
         </div>
       )}
 
-      {/* 5. Detailed Monitor (Terrain, Outlook, Strategy) */}
       <div style={{ marginBottom: '16px' }}>
         <DroughtMonitor />
       </div>
 
-      {/* 6. Crop Advisor */}
       <CropAdvisor aiForecast={aiForecast} />
     </>
   )
